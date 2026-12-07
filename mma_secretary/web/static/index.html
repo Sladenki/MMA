@@ -6,7 +6,7 @@
   <title>Секретарь ММА</title>
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" href="/static/icon.png">
-  <link rel="stylesheet" href="/static/app.css?v=44">
+  <link rel="stylesheet" href="/static/app.css?v=45">
 </head>
 <body>
   <aside class="rail">
@@ -65,6 +65,17 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=49"></script>
+  <div id="ask" class="modal ask hidden" role="dialog" aria-modal="true">
+    <div class="modal-card ask-card">
+      <h3 id="ask-title"></h3>
+      <p id="ask-text"></p>
+      <div class="ask-actions">
+        <button class="btn sec" id="ask-no" type="button">Отмена</button>
+        <button class="btn" id="ask-yes" type="button">Подтвердить</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=50"></script>
 </body>
 </html>

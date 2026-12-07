@@ -91,8 +91,10 @@ function watchDirty(root = $("#view")) {
 }
 
 function confirmLeaveUnsaved() {
-  if (!state.dirty) return true;
-  return confirm("Есть несохранённые данные. Уйти и потерять их?");
+  if (!state.dirty) return Promise.resolve(true);
+  return ask("Есть несохранённые данные. Уйти и потерять их?", {
+    title: "Несохранённые данные", ok: "Уйти", danger: true,
+  });
 }
 
 async function api(path, opts={}) {
@@ -305,6 +307,7 @@ function enhanceSelects(root = document) {
 document.addEventListener("click", (e) => { if (!e.target.closest(".dd")) closeAllDd(); });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  if (!$("#ask").classList.contains("hidden")) return;
   if ($(".dd.open")) { closeAllDd(); return; }
   if (!$("#modal").classList.contains("hidden")) closeModal();
 });
@@ -331,19 +334,50 @@ function closeModal() {
 $("#modal-close").onclick = closeModal;
 $("#modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
 
+function ask(message, { title = "Подтверждение", ok = "Да", danger = false } = {}) {
+  return new Promise((resolve) => {
+    const box = $("#ask");
+    $("#ask-title").textContent = title;
+    $("#ask-text").textContent = message;
+    const yes = $("#ask-yes");
+    yes.textContent = ok;
+    yes.className = danger ? "btn danger" : "btn";
+    box.classList.remove("hidden");
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      box.classList.add("hidden");
+      document.removeEventListener("keydown", onKey, true);
+      resolve(value);
+    };
+    const onKey = (e) => {
+      if (e.key !== "Escape" && e.key !== "Enter") return;
+      e.preventDefault();
+      e.stopPropagation();
+      finish(e.key === "Enter");
+    };
+    yes.onclick = () => finish(true);
+    $("#ask-no").onclick = () => finish(false);
+    box.onclick = (e) => { if (e.target.id === "ask") finish(false); };
+    document.addEventListener("keydown", onKey, true);
+    yes.focus();
+  });
+}
+
 $$("#nav button").forEach(b => b.onclick = () => show(b.dataset.view));
 $("#btn-undo").onclick = async () => {
-  if (!confirmLeaveUnsaved()) return;
+  if (!await confirmLeaveUnsaved()) return;
   try { const r = await api("/api/undo", { method: "POST", body: {} }); toast("Отменено"); state.dirty = false; show(state.view); }
   catch (e) { toast(e.message, "err"); }
 };
-$("#btn-backup").onclick = () => {
-  if (!confirmLeaveUnsaved()) return;
+$("#btn-backup").onclick = async () => {
+  if (!await confirmLeaveUnsaved()) return;
   location.href = "/api/export";
 };
 $("#file-import").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  if (!confirmLeaveUnsaved()) { e.target.value = ""; return; }
+  if (!await confirmLeaveUnsaved()) { e.target.value = ""; return; }
   const fd = new FormData(); fd.append("file", f);
   await fetch("/api/import", { method: "POST", body: fd });
   toast("Турнир загружен");
@@ -362,7 +396,7 @@ async function boot() {
 }
 
 async function show(view) {
-  if (view !== state.view && !confirmLeaveUnsaved()) return;
+  if (view !== state.view && !await confirmLeaveUnsaved()) return;
   state.dirty = false;
   state.view = view;
   $$("#nav button").forEach(b => b.classList.toggle("active", b.dataset.view === view));
@@ -398,7 +432,14 @@ function resultForm(b, onDone) {
   $("#pick-blue").onclick = () => send(b.blue.id);
   $("#pick-red").onclick = () => send(b.red.id);
   const clr = $("#w-clr");
-  if (clr) clr.onclick = async () => { await api(`/api/bouts/${b.id}/clear`, { method:"POST", body:{} }); closeModal(); onDone(); };
+  if (clr) clr.onclick = async () => {
+    if (!await ask("Удалить результат этого боя? Победитель уйдёт из следующих кругов.", {
+      title: "Удаление", ok: "Удалить", danger: true,
+    })) return;
+    await api(`/api/bouts/${b.id}/clear`, { method:"POST", body:{} });
+    closeModal();
+    onDone();
+  };
 }
 
 async function renderArchives() {
@@ -441,7 +482,9 @@ async function renderArchives() {
     } catch (e) { toast(e.message, "err"); }
   };
   $("#new-now").onclick = async () => {
-    if (!confirm("Начать с нуля? Текущий список и сетки пропадут. Справочник весов останется. Если нужно — сначала нажмите «Сохранить этот турнир».")) return;
+    if (!await ask("Начать с нуля? Текущий список и сетки пропадут. Справочник весов останется. Если нужно — сначала нажмите «Сохранить этот турнир».", {
+      title: "Новый турнир", ok: "Начать с нуля", danger: true,
+    })) return;
     await api("/api/tournament/new", { method: "POST", body: {} });
     toast("Пустой турнир");
     await boot();
@@ -449,13 +492,17 @@ async function renderArchives() {
   };
   $("#view").onclick = async (e) => {
     if (e.target.dataset.load) {
-      if (!confirm("Открыть эту копию? То, что сейчас на экране, заменится. Сначала сохраните, если оно ещё нужно.")) return;
+      if (!await ask("Открыть эту копию? То, что сейчас на экране, заменится. Сначала сохраните, если оно ещё нужно.", {
+        title: "Открыть копию", ok: "Открыть",
+      })) return;
       await api("/api/saves/" + encodeURIComponent(e.target.dataset.load) + "/load", { method: "POST", body: {} });
       toast("Турнир открыт");
       await boot();
       show("archives");
     }
-    if (e.target.dataset.forget && confirm("Удалить только сохранённую копию? Открытый турнир не тронется.")) {
+    if (e.target.dataset.forget && await ask("Удалить только сохранённую копию? Открытый турнир не тронется.", {
+      title: "Удаление", ok: "Удалить", danger: true,
+    })) {
       await api("/api/saves/" + encodeURIComponent(e.target.dataset.forget), { method: "DELETE" });
       show("archives");
     }
@@ -598,7 +645,9 @@ const views = {
       const hit = e.target.closest("[data-del],[data-edit]");
       if (!hit) return;
       const del = hit.dataset.del, ed = hit.dataset.edit;
-      if (del && confirm("Удалить участника?")) { await api("/api/participants/"+del, { method:"DELETE" }); show("people"); }
+      if (del && await ask("Удалить участника из списка?", {
+        title: "Удаление", ok: "Удалить", danger: true,
+      })) { await api("/api/participants/"+del, { method:"DELETE" }); show("people"); }
       if (ed) personForm(list.find(p => p.id == ed));
     };
     $("#p-add").onclick = () => personForm(null);
@@ -703,7 +752,9 @@ const views = {
         </tr>`).join("")}</tbody>
       </table></div>` : `<div class="empty">Категорий ещё нет. Сначала загрузите участников и нажмите «Разбить на категории».</div>`}`;
     $("#do-class").onclick = async () => {
-      if (cats.length && !confirm("Собрать категории заново? Результаты боёв сбросятся.")) return;
+      if (cats.length && !await ask("Собрать категории заново? Результаты боёв сбросятся.", {
+        title: "Категории", ok: "Собрать заново", danger: true,
+      })) return;
       const r = await api("/api/classify", { method:"POST", body:{} });
       const box = $("#unplaced");
       if (r.unplaced.length) {
@@ -717,7 +768,9 @@ const views = {
     };
     $("#view").onclick = async (e) => {
       if (e.target.dataset.open) { state.catId = +e.target.dataset.open; show("brackets"); }
-      if (e.target.dataset.redraw && confirm("Пережеребить только эту категорию?")) {
+      if (e.target.dataset.redraw && await ask("Пережеребить только эту категорию? Результаты боёв сбросятся.", {
+        title: "Новый жребий", ok: "Пережеребить", danger: true,
+      })) {
         await api(`/api/categories/${e.target.dataset.redraw}/redraw`, { method:"POST", body:{} });
         toast("Жребий обновлён");
         show("cats");
@@ -751,7 +804,9 @@ const views = {
       </div>`;
     $("#cat-sel").onchange = () => { state.catId = +$("#cat-sel").value; show("brackets"); };
     $("#br-redraw").onclick = async () => {
-      if (!confirm("Пережеребить эту категорию? Результаты боёв сбросятся.")) return;
+      if (!await ask("Пережеребить эту категорию? Результаты боёв сбросятся.", {
+        title: "Новый жребий", ok: "Пережеребить", danger: true,
+      })) return;
       await api(`/api/categories/${state.catId}/redraw`, { method:"POST", body:{} });
       show("brackets");
     };
@@ -1109,7 +1164,9 @@ async function manualDrawForm(d) {
     const moved = chosen.filter(p => p.other_category_id);
     if (moved.length) {
       const names = moved.map(p => p.name).join(", ");
-      if (!confirm(`Эти люди уйдут из своих сеток и встанут сюда: ${names}`)) return;
+      if (!await ask(`Эти люди уйдут из своих сеток и встанут сюда: ${names}`, {
+        title: "Состав сетки", ok: "Перенести",
+      })) return;
     }
     try {
       await api(`/api/categories/${state.catId}/order`, {

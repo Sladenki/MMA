@@ -405,6 +405,11 @@ table.data tbody tr:hover td { background: #f4f8fc; }
 
 .modal { position: fixed; inset: 0; background: rgba(12,22,36,.45); display: grid; place-items: center; z-index: 20; padding: 16px; }
 .modal.hidden { display: none; }
+.modal.ask { z-index: 40; }
+.ask-card { width: min(420px, 96vw); }
+.ask-card h3 { margin: 0 0 8px; }
+.ask-card p { margin: 0; line-height: 1.45; }
+.ask-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .modal-card {
   background: #fff; width: min(520px, 96vw); border-radius: 14px;
   padding: 18px 20px 16px; max-height: 92vh; overflow: auto;
