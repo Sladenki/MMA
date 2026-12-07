@@ -909,11 +909,9 @@ async function manualDrawForm(d) {
       <div class="roster-list">
         ${chosen.length ? chosen.map((p, i) => `
           <div class="roster-row">
-            <span class="roster-num">${i + 1}</span>
+            <input class="roster-num-inp" data-idx="${i}" value="${i + 1}" inputmode="numeric" aria-label="Номер в сетке">
             <span class="roster-who">${personLine(p)}</span>
             <span class="roster-move">
-              <button type="button" data-up="${i}" ${i ? "" : "disabled"}>выше</button>
-              <button type="button" data-down="${i}" ${i < chosen.length - 1 ? "" : "disabled"}>ниже</button>
               <button type="button" data-out="${i}">убрать</button>
             </span>
           </div>`).join("") : `<p class="archive-empty" style="padding:12px">В сетке никого</p>`}
@@ -931,21 +929,37 @@ async function manualDrawForm(d) {
     qEl.oninput = () => { query = qEl.value; focusSearch = true; paint(); };
     $("#m-cancel").onclick = closeModal;
     $("#m-ok").onclick = saveRoster;
+    $$(".roster-num-inp", $("#roster")).forEach(inp => {
+      let done = false;
+      const apply = () => {
+        if (done) return;
+        const from = +inp.dataset.idx;
+        const raw = parseInt(String(inp.value).replace(/\D/g, ""), 10);
+        if (!Number.isFinite(raw)) {
+          done = true;
+          paint();
+          return;
+        }
+        const to = Math.max(1, Math.min(chosen.length, raw)) - 1;
+        if (from === to) {
+          inp.value = String(from + 1);
+          return;
+        }
+        done = true;
+        const [p] = chosen.splice(from, 1);
+        chosen.splice(to, 0, p);
+        paint();
+        const next = $(`.roster-num-inp[data-idx="${to}"]`);
+        if (next) { next.focus(); next.select(); }
+      };
+      inp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); apply(); }
+      });
+      inp.addEventListener("change", apply);
+    });
     $("#roster").onclick = (e) => {
-      const up = e.target.dataset.up;
-      const down = e.target.dataset.down;
       const out = e.target.dataset.out;
       const add = e.target.closest("[data-add]");
-      if (up != null && +up > 0) {
-        const i = +up;
-        [chosen[i - 1], chosen[i]] = [chosen[i], chosen[i - 1]];
-        paint();
-      }
-      if (down != null && +down < chosen.length - 1) {
-        const i = +down;
-        [chosen[i + 1], chosen[i]] = [chosen[i], chosen[i + 1]];
-        paint();
-      }
       if (out != null) {
         const [p] = chosen.splice(+out, 1);
         pool.push({

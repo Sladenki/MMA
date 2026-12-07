@@ -407,7 +407,12 @@ table.data tbody tr:hover td { background: #f4f8fc; }
   padding: 8px 10px; border-bottom: 1px solid var(--line);
 }
 .roster-row:last-child { border-bottom: 0; }
-.roster-num { width: 1.6em; font-weight: 700; color: var(--navy); text-align: right; }
+.roster-num-inp {
+  width: 2.8em; flex: 0 0 2.8em; text-align: center; font-weight: 700;
+  color: var(--navy); border: 1px solid #b7c1cc; border-radius: 6px;
+  padding: 4px 2px; font: inherit; font-size: 14px; background: #fff;
+}
+.roster-num-inp:focus { outline: 3px solid #c5dbf5; border-color: var(--blue); }
 .roster-who { flex: 1; min-width: 0; }
 .roster-who small { display: block; color: var(--muted); font-size: 12px; }
 .roster-move { display: flex; gap: 4px; flex-shrink: 0; }
