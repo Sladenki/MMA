@@ -41,6 +41,7 @@ def _photo_file() -> Path | None:
 
 
 def _photo_src() -> str:
+    """URL картинки, чтобы протокол не раздувался копиями base64 на каждую сетку."""
     global _PHOTO_DATA
     if _PHOTO_DATA is not None:
         return _PHOTO_DATA
@@ -48,6 +49,14 @@ def _photo_src() -> str:
     if not path:
         _PHOTO_DATA = ""
         return ""
+    resolved = path.resolve()
+    for root, prefix in ((PHOTOS.resolve(), "/photos/"), (static_dir().resolve(), "/static/")):
+        try:
+            resolved.relative_to(root)
+            _PHOTO_DATA = prefix + path.name
+            return _PHOTO_DATA
+        except ValueError:
+            continue
     mime = mimetypes.guess_type(path.name)[0] or "image/png"
     raw = base64.b64encode(path.read_bytes()).decode("ascii")
     _PHOTO_DATA = f"data:{mime};base64,{raw}"
@@ -72,7 +81,6 @@ def _header(t: dict) -> str:
 
 
 CSS = """
-@page { size: A4; margin: 12mm; }
 @media screen {
   html { zoom: 1.5; }
 }
@@ -96,9 +104,15 @@ th { background: #eee; }
 .sig-row { display: flex; align-items: flex-end; gap: 10px; }
 .sig-role, .sig-name { white-space: nowrap; }
 .sig-line { display: inline-block; width: 110px; border-bottom: 1px solid #111; height: 14px; }
-.page-break { page-break-before: always; }
+.page-break { page-break-before: always; break-before: page; }
 @media screen {
   .page-break { margin-top: 40px; padding-top: 28px; }
+}
+svg.bracket {
+  display: block; width: 100%; height: auto; max-width: 100%;
+}
+@media print {
+  svg.bracket { max-height: 155mm; break-inside: avoid; page-break-inside: avoid; }
 }
 .blue { color: #123a8a; }
 .red { color: #9b1c1c; }
@@ -115,10 +129,15 @@ th { background: #eee; }
 
 def wrap(title: str, body: str, landscape: bool = False) -> str:
     orient = "landscape" if landscape else ""
+    page = (
+        "@page { size: A4 landscape; margin: 10mm; }"
+        if landscape
+        else "@page { size: A4 portrait; margin: 12mm; }"
+    )
     return f"""<!doctype html><html lang="ru"><head><meta charset="utf-8">
     <title>{escape(title)}</title>
     <link rel="icon" href="/favicon.ico" sizes="any">
-    <style>{CSS}</style></head>
+    <style>{CSS}{page}</style></head>
     <body class="{orient}">{body}</body></html>"""
 
 
@@ -429,7 +448,11 @@ def _rr_svg(detail: dict, entries: dict) -> str:
             f"<text x='20' y='{y}' font-size='14'>Бой {b.get('bout_no') or ''}: {escape(blue)} — {escape(red)}{w}</text>"
         )
         y += 28
-    return f"<svg xmlns='http://www.w3.org/2000/svg' width='720' height='{y+20}'>{''.join(lines)}</svg>"
+    h = y + 20
+    return (
+        f"<svg class='bracket' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 {h}' "
+        f"width='720' height='{h}' preserveAspectRatio='xMinYMin meet'>{''.join(lines)}</svg>"
+    )
 
 
 def _label(entries: dict, eid) -> str:
@@ -461,7 +484,11 @@ def _elim_svg(detail: dict, entries: dict) -> str:
     first_n = len(columns[0][1]) or 4
     height = 50 + first_n * slot_h
     width = 30 + len(columns) * col_w
-    parts = [f"<svg xmlns='http://www.w3.org/2000/svg' width='{width}' height='{height}' font-family='Times New Roman, serif'>"]
+    parts = [
+        f"<svg class='bracket' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {width} {height}' "
+        f"width='{width}' height='{height}' preserveAspectRatio='xMinYMin meet' "
+        f"font-family='Times New Roman, serif'>"
+    ]
     for ci, (title, slots) in enumerate(columns):
         x = 16 + ci * col_w
         parts.append(f"<text x='{x}' y='18' font-size='14' font-weight='700'>{escape(title)}</text>")

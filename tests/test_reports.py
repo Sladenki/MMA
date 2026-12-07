@@ -79,3 +79,36 @@ def test_prize_block_fills_names_from_placements():
     empty = _prize_block([])
     assert "prize-line" in empty
     assert "Лебедев" not in empty
+
+
+def test_print_brackets_keeps_data_and_uses_landscape(tmp_path):
+    """Печать только читает БД. Сетка A4 альбомная, SVG масштабируется, имена на месте."""
+    from mma_secretary.services.documents import brackets_html
+
+    svc, db = _svc(tmp_path)
+    ag = svc.save_age_group({"label": "2010-2011", "year_from": 2010, "year_to": 2011, "sort_order": 0})
+    svc.save_weight({"limit_kg": 50, "label": "50", "age_group_id": ag["id"]})
+    names = ["Иванов Иван", "Петров Пётр", "Сидоров Сидор", "Козлов Олег"]
+    for i, name in enumerate(names, start=1):
+        svc.add_participant(
+            {"seq": i, "name": name, "organization": "Клуб", "birth_year": 2010, "weight": 49, "gender": "муж"}
+        )
+    svc.classify()
+    before = (
+        db.conn.execute("SELECT COUNT(*) FROM category_entry").fetchone()[0],
+        db.conn.execute("SELECT COUNT(*) FROM bout").fetchone()[0],
+        db.conn.execute("SELECT COUNT(*) FROM category").fetchone()[0],
+    )
+    html = brackets_html(svc)
+    after = (
+        db.conn.execute("SELECT COUNT(*) FROM category_entry").fetchone()[0],
+        db.conn.execute("SELECT COUNT(*) FROM bout").fetchone()[0],
+        db.conn.execute("SELECT COUNT(*) FROM category").fetchone()[0],
+    )
+    assert after == before == (4, 3, 1)
+    assert "size: A4 landscape" in html
+    assert "viewBox=" in html
+    assert "class='bracket'" in html or 'class="bracket"' in html
+    for name in names:
+        assert name in html
+    db.close()
