@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from mma_secretary.core.normalize import normalize_rank
 from mma_secretary.core.team import team_standings
+from mma_secretary.services.common import CATEGORY_ORDER_SQL
 
 _TITLES = ("ЗМС", "МСМК", "МС", "КМС")
 
@@ -13,15 +14,15 @@ class ReportsMixin:
 
     def placements_report(self) -> list[dict]:
         rows = self.conn.execute(
-            """SELECT pl.*, p.name, p.organization, p.rank, p.birth_year, p.coach,
-                      ag.label AS age_label, d.code AS division_code, w.label AS weight_label
+            f"""SELECT pl.*, p.name, p.organization, p.rank, p.birth_year, p.coach,
+                      c.gender, ag.label AS age_label, d.code AS division_code, w.label AS weight_label
                FROM placement pl
                JOIN participant p ON p.id=pl.participant_id
                JOIN category c ON c.id=pl.category_id
                JOIN age_group ag ON ag.id=c.age_group_id
                JOIN division d ON d.id=c.division_id
                JOIN weight_class w ON w.id=c.weight_class_id
-               ORDER BY ag.sort_order, d.sort_order, w.limit_kg, pl.place""",
+               ORDER BY {CATEGORY_ORDER_SQL}, pl.place""",
             (),
         ).fetchall()
         return [dict(r) for r in rows]
@@ -59,50 +60,97 @@ class ReportsMixin:
         self.conn.commit()
 
     def mandate(self) -> dict:
+        """Мандат: отдельная таблица на возраст, колонки — веса этой группы.
+
+        Иначе 40 кг из 2016-2017 и 40 кг из 2018-2019 сливаются в одну шапку,
+        а возраста идут вразнобой.
+        """
+        groups = self.list_age_groups()
         weights = self.list_weights()
-        orgs = sorted({p["organization"] or "—" for p in self.list_participants() if p["status"] not in {"снят"}})
-        grid = {org: {w.label: 0 for w in weights} for org in orgs}
         titles = {t: 0 for t in _TITLES}
         titles["1–3 разряд"] = 0
-        placed_ids = {r["participant_id"] for r in self.conn.execute(
-            "SELECT participant_id FROM category_entry e JOIN category c ON c.id=e.category_id WHERE c.tournament_id=?",
+
+        counts: dict[tuple[int | None, int], dict[str, int]] = {}
+        for r in self.conn.execute(
+            """SELECT p.organization, p.rank, c.age_group_id, w.id AS weight_id
+               FROM category_entry e
+               JOIN category c ON c.id=e.category_id
+               JOIN weight_class w ON w.id=c.weight_class_id
+               JOIN participant p ON p.id=e.participant_id
+               WHERE c.tournament_id=?""",
             (self.tid(),),
-        )}
-        for p in self.list_participants():
-            if p["id"] not in placed_ids:
-                continue
-            org = p["organization"] or "—"
-            entry = self.conn.execute(
-                """SELECT w.label FROM category_entry e
-                   JOIN category c ON c.id=e.category_id
-                   JOIN weight_class w ON w.id=c.weight_class_id
-                   WHERE e.participant_id=?""",
-                (p["id"],),
-            ).fetchone()
-            if entry and org in grid:
-                grid[org][entry["label"]] = grid[org].get(entry["label"], 0) + 1
-            rank = normalize_rank(p["rank"])
+        ):
+            org = r["organization"] or "—"
+            bucket = counts.setdefault((r["age_group_id"], r["weight_id"]), {})
+            bucket[org] = bucket.get(org, 0) + 1
+            rank = normalize_rank(r["rank"])
             if rank in titles:
                 titles[rank] += 1
             elif rank in {"1", "2", "3", "1 РАЗРЯД", "2 РАЗРЯД", "3 РАЗРЯД"}:
                 titles["1–3 разряд"] += 1
-        rows = []
-        for org in orgs:
-            cells = grid.get(org, {})
-            rows.append(
+
+        def weights_for(age_id: int | None) -> list:
+            if age_id is None:
+                return list(weights)
+            scoped = [w for w in weights if w.age_group_id in (None, age_id)]
+            return scoped
+
+        sections_src: list[tuple[str, int | None, list]] = []
+        if groups:
+            for g in groups:
+                ws = weights_for(g.id)
+                if ws:
+                    sections_src.append((g.label, g.id, ws))
+        elif weights:
+            sections_src.append(("", None, list(weights)))
+
+        sections = []
+        for age_label, age_id, ws in sections_src:
+            labels = [w.label for w in ws]
+            orgs = sorted(
                 {
-                    "organization": org,
-                    "cells": cells,
-                    "total": sum(cells.values()),
-                    "representative": self._rep(org),
+                    org
+                    for (gid, wid), by_org in counts.items()
+                    if age_id is None or gid == age_id
+                    for org in by_org
                 }
             )
-        col_totals = {w.label: sum(r["cells"].get(w.label, 0) for r in rows) for w in weights}
+            if not orgs and age_id is not None:
+                continue
+            rows = []
+            for org in orgs:
+                cells = {}
+                for w in ws:
+                    gid = age_id if age_id is not None else w.age_group_id
+                    cells[w.label] = counts.get((gid, w.id), {}).get(org, 0)
+                rows.append(
+                    {
+                        "organization": org,
+                        "cells": cells,
+                        "total": sum(cells.values()),
+                        "representative": self._rep(org),
+                    }
+                )
+            col_totals = {w.label: sum(r["cells"].get(w.label, 0) for r in rows) for w in ws}
+            sections.append(
+                {
+                    "age_label": age_label,
+                    "age_group_id": age_id,
+                    "weights": labels,
+                    "rows": rows,
+                    "col_totals": col_totals,
+                    "total": sum(r["total"] for r in rows),
+                }
+            )
+
+        # Совместимость со старым UI: одна плоская таблица, если возраст один.
+        first = sections[0] if len(sections) == 1 else None
         return {
-            "weights": [w.label for w in weights],
-            "rows": rows,
-            "col_totals": col_totals,
-            "grand_total": sum(r["total"] for r in rows),
+            "sections": sections,
+            "weights": first["weights"] if first else [],
+            "rows": first["rows"] if first else [],
+            "col_totals": first["col_totals"] if first else {},
+            "grand_total": sum(s["total"] for s in sections),
             "titles": titles,
         }
 

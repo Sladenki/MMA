@@ -5,6 +5,7 @@ from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
 
+from mma_secretary.core.labels import category_caption
 from mma_secretary.core.normalize import normalize_name, normalize_org, normalize_rank, parse_weight
 from mma_secretary.services.engine import TournamentService
 
@@ -131,10 +132,16 @@ def export_report_xlsx(svc: TournamentService) -> bytes:
     t = svc.get_tournament()
     ws.append([t.get("name"), t.get("kind")])
     ws.append([t.get("date"), t.get("city")])
-    ws.append(["Организация", *man["weights"], "Итого", "Представитель"])
-    for row in man["rows"]:
-        ws.append([row["organization"], *[row["cells"].get(w, 0) for w in man["weights"]], row["total"], row["representative"]])
-    ws.append(["Итого", *[man["col_totals"].get(w, 0) for w in man["weights"]], man["grand_total"], ""])
+    for sec in man.get("sections") or []:
+        if sec.get("age_label"):
+            ws.append([])
+            ws.append([sec["age_label"]])
+        ws.append(["Организация", *sec["weights"], "Итого", "Представитель"])
+        for row in sec["rows"]:
+            ws.append(
+                [row["organization"], *[row["cells"].get(w, 0) for w in sec["weights"]], row["total"], row["representative"]]
+            )
+        ws.append(["Итого", *[sec["col_totals"].get(w, 0) for w in sec["weights"]], sec["total"], ""])
     ws.append([])
     ws.append(["Звания"])
     for k, v in man["titles"].items():
@@ -149,14 +156,14 @@ def export_report_xlsx(svc: TournamentService) -> bytes:
     ws3 = wb.create_sheet("Личное")
     ws3.append(["Категория", "Место", "ФИО", "Год", "Разряд", "Организация", "Тренер", "Очки"])
     for r in svc.placements_report():
-        cat = f"{r['age_label']} {r['division_code']} {r['weight_label']}"
-        ws3.append([cat, r["place"], r["name"], r["birth_year"], r["rank"], r["organization"], r["coach"], r["points"]])
+        ws3.append(
+            [category_caption(r), r["place"], r["name"], r["birth_year"], r["rank"], r["organization"], r["coach"], r["points"]]
+        )
 
     ws4 = wb.create_sheet("Призёры")
     ws4.append(["Категория", "Место", "ФИО", "Организация", "Тренер"])
     for r in svc.medalists():
-        cat = f"{r['age_label']} {r['division_code']} {r['weight_label']}"
-        ws4.append([cat, r["place"], r["name"], r["organization"], r["coach"]])
+        ws4.append([category_caption(r), r["place"], r["name"], r["organization"], r["coach"]])
 
     buf = BytesIO()
     wb.save(buf)

@@ -10,7 +10,7 @@ from mma_secretary.core.grouping import classify_all
 from mma_secretary.core.labels import bracket_kind_ru, round_ru
 from mma_secretary.core.models import Bracket
 from mma_secretary.core.placements import apply_points, placements_from_bracket
-from mma_secretary.services.common import _now, _row
+from mma_secretary.services.common import CATEGORY_ORDER_SQL, _now, _row
 from mma_secretary.services.participants import participant_from_row
 
 
@@ -75,7 +75,7 @@ class BracketsMixin:
 
     def list_categories(self) -> list[dict]:
         rows = self.conn.execute(
-            """SELECT c.*, ag.label AS age_label, d.code AS division_code,
+            f"""SELECT c.*, ag.label AS age_label, d.code AS division_code,
                       w.label AS weight_label, w.limit_kg,
                       (SELECT COUNT(*) FROM category_entry e WHERE e.category_id=c.id) AS n
                FROM category c
@@ -83,7 +83,7 @@ class BracketsMixin:
                JOIN division d ON d.id=c.division_id
                JOIN weight_class w ON w.id=c.weight_class_id
                WHERE c.tournament_id=?
-               ORDER BY ag.sort_order, c.gender, d.sort_order, w.limit_kg""",
+               ORDER BY {CATEGORY_ORDER_SQL}""",
             (self.tid(),),
         ).fetchall()
         return [self._decorate_category(dict(r)) for r in rows]
@@ -414,13 +414,13 @@ class BracketsMixin:
 
     def _renumber_bouts(self) -> None:
         rows = self.conn.execute(
-            """SELECT b.id FROM bout b
+            f"""SELECT b.id FROM bout b
                JOIN category c ON c.id=b.category_id
                JOIN age_group ag ON ag.id=c.age_group_id
                JOIN division d ON d.id=c.division_id
                JOIN weight_class w ON w.id=c.weight_class_id
                WHERE b.tournament_id=? AND b.is_bye=0
-               ORDER BY ag.sort_order, d.sort_order, w.limit_kg,
+               ORDER BY {CATEGORY_ORDER_SQL},
                         CASE b.round_code
                           WHEN '1/32' THEN 1 WHEN '1/16' THEN 2 WHEN '1/8' THEN 3
                           WHEN '1/4' THEN 4 WHEN '1/2' THEN 5

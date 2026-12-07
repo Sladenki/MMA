@@ -73,14 +73,21 @@ class CatalogMixin:
             yf, yt = int(data["year_from"]), int(data["year_to"])
         else:
             yf, yt = parse_age_bounds(label)
-        order = int(data.get("sort_order") or 0)
         if data.get("id"):
+            order = int(data.get("sort_order") or 0)
             self.conn.execute(
                 "UPDATE age_group SET label=?, year_from=?, year_to=?, sort_order=? WHERE id=?",
                 (label, yf, yt, order, data["id"]),
             )
             gid = data["id"]
         else:
+            if data.get("sort_order") in (None, ""):
+                order = self.conn.execute(
+                    "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM age_group WHERE tournament_id=?",
+                    (self.tid(),),
+                ).fetchone()[0]
+            else:
+                order = int(data.get("sort_order") or 0)
             cur = self.conn.execute(
                 "INSERT INTO age_group (tournament_id, label, year_from, year_to, sort_order) VALUES (?,?,?,?,?)",
                 (self.tid(), label, yf, yt, order),

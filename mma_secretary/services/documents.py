@@ -5,7 +5,7 @@ import mimetypes
 from html import escape
 from pathlib import Path
 
-from mma_secretary.core.labels import round_ru
+from mma_secretary.core.labels import category_caption, round_ru
 from mma_secretary.core.normalize import format_kg
 from mma_secretary.paths import photos_dir, static_dir
 from mma_secretary.services.engine import TournamentService
@@ -148,20 +148,30 @@ def protocol_weigh_in(svc: TournamentService) -> str:
 def protocol_mandate(svc: TournamentService) -> str:
     t = svc.get_tournament()
     man = svc.mandate()
-    head = "".join(f"<th>{escape(w)}</th>" for w in man["weights"])
-    rows = ""
-    for r in man["rows"]:
-        cells = "".join(f"<td>{r['cells'].get(w, 0) or ''}</td>" for w in man["weights"])
-        rows += f"<tr><td>{escape(r['organization'])}</td>{cells}<td>{r['total']}</td><td>{escape(r['representative'])}</td></tr>"
-    totals = "".join(f"<td>{man['col_totals'].get(w, 0)}</td>" for w in man["weights"])
+    blocks = []
+    for sec in man.get("sections") or []:
+        head = "".join(f"<th>{escape(w)}</th>" for w in sec["weights"])
+        rows = ""
+        for r in sec["rows"]:
+            cells = "".join(f"<td>{r['cells'].get(w, 0) or ''}</td>" for w in sec["weights"])
+            rows += (
+                f"<tr><td>{escape(r['organization'])}</td>{cells}"
+                f"<td>{r['total']}</td><td>{escape(r['representative'])}</td></tr>"
+            )
+        totals = "".join(f"<td>{sec['col_totals'].get(w, 0)}</td>" for w in sec["weights"])
+        title = f" · {escape(sec['age_label'])}" if sec.get("age_label") else ""
+        blocks.append(f"""
+        <h2>Протокол мандатной комиссии{title}</h2>
+        <table>
+          <tr><th>Организация</th>{head}<th>Итого</th><th>Представитель</th></tr>
+          {rows}
+          <tr><th>Итого</th>{totals}<th>{sec['total']}</th><th></th></tr>
+        </table>
+        """)
+    if not blocks:
+        blocks.append("<h2>Протокол мандатной комиссии</h2><p>Нет данных</p>")
     titles = "".join(f"<tr><td>{escape(k)}</td><td>{v}</td></tr>" for k, v in man["titles"].items())
-    body = _header(t) + f"""
-    <h2>Протокол мандатной комиссии</h2>
-    <table>
-      <tr><th>Организация</th>{head}<th>Итого</th><th>Представитель</th></tr>
-      {rows}
-      <tr><th>Итого</th>{totals}<th>{man['grand_total']}</th><th></th></tr>
-    </table>
+    body = _header(t) + "".join(blocks) + f"""
     <h2>Участники по званиям</h2>
     <table><tr><th>Звание / разряд</th><th>Число</th></tr>{titles}</table>
     {_sigs(t)}
@@ -214,7 +224,7 @@ def corner_list(svc: TournamentService) -> str:
 def personal_results(svc: TournamentService) -> str:
     t = svc.get_tournament()
     rows = "".join(
-        f"<tr><td>{escape(r['age_label'])} {escape(r['division_code'])} {escape(r['weight_label'])}</td>"
+        f"<tr><td>{escape(category_caption(r))}</td>"
         f"<td>{r['place']}</td><td>{escape(r['name'])}</td><td>{r['birth_year'] or ''}</td>"
         f"<td>{escape(r['rank'] or '')}</td><td>{escape(r['organization'])}</td>"
         f"<td>{escape(r['coach'] or '')}</td><td>{r['points']}</td></tr>"
@@ -246,7 +256,7 @@ def team_protocol(svc: TournamentService) -> str:
 def medalists_html(svc: TournamentService) -> str:
     t = svc.get_tournament()
     rows = "".join(
-        f"<tr><td>{escape(r['age_label'])} {escape(r['division_code'])} {escape(r['weight_label'])}</td>"
+        f"<tr><td>{escape(category_caption(r))}</td>"
         f"<td>{r['place']}</td><td>{escape(r['name'])}</td><td>{escape(r['organization'])}</td>"
         f"<td>{escape(r['coach'] or '')}</td></tr>"
         for r in svc.medalists()
@@ -272,7 +282,7 @@ def certificates(svc: TournamentService) -> str:
           <p style="font-size:26px;font-weight:700">{escape(r["name"])}</p>
           <p>{escape(r["organization"] or "")}</p>
           <p>за {word.get(r["place"], str(r["place"]))} место</p>
-          <p>{escape(r["age_label"])} · {escape(r["division_code"])} · до {escape(r["weight_label"])} кг</p>
+          <p>{escape(category_caption(r))}</p>
           <p style="margin-top:40px">{escape(str(t.get("date") or ""))} · {escape(t.get("city") or "")}</p>
           <p>Главный судья ________________ {escape(t.get("chief_referee") or "")}</p>
         </section>

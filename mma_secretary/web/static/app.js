@@ -721,13 +721,23 @@ const views = {
 
   async results() {
     const [places, teams, man] = await Promise.all([api("/api/placements"), api("/api/teams"), api("/api/mandate")]);
-    const whead = man.weights.map(w => `<th>${esc(w)}</th>`).join("");
+    const catLine = p => [p.age_label, p.gender === "жен" ? "жен" : "муж", p.division_code, p.weight_label].filter(Boolean).join(" · ");
+    const sections = man.sections && man.sections.length ? man.sections : [{ age_label: "", weights: man.weights || [], rows: man.rows || [], col_totals: man.col_totals || {}, total: man.grand_total }];
+    const mandateHtml = sections.map(sec => {
+      const whead = sec.weights.map(w => `<th>${esc(w)}</th>`).join("");
+      return `<h3 style="margin:16px 0 8px">${esc(sec.age_label || "Весовые категории")}: ${sec.weights.join(", ")}</h3>
+        <table class="data">
+          <thead><tr><th>Организация</th>${whead}<th>Итого</th></tr></thead>
+          <tbody>${sec.rows.map(r => `<tr><td>${esc(r.organization)}</td>${sec.weights.map(w=>`<td>${r.cells[w]||""}</td>`).join("")}<td><b>${r.total}</b></td></tr>`).join("")}
+          <tr><th>Итого</th>${sec.weights.map(w=>`<th>${sec.col_totals[w]||0}</th>`).join("")}<th>${sec.total}</th></tr></tbody>
+        </table>`;
+    }).join("");
     $("#view").innerHTML = `
       <div class="grid two">
         <div class="card" style="padding:0;overflow:auto">
           <h2 style="padding:16px 16px 0">Личные места</h2>
           <table class="data"><thead><tr><th>Категория</th><th>Место</th><th>ФИО</th><th>Организация</th><th>Очки</th></tr></thead>
-          <tbody>${places.map(p => `<tr><td>до ${esc(p.weight_label)} · ${esc(p.division_code)}</td>
+          <tbody>${places.map(p => `<tr><td>${esc(catLine(p))}</td>
             <td><b>${p.place}</b></td><td>${esc(p.name)}</td><td>${esc(p.organization)}</td><td>${p.points}</td></tr>`).join("")
             || `<tr><td colspan="5">Мест ещё нет — запишите результаты боёв.</td></tr>`}</tbody></table>
         </div>
@@ -741,11 +751,7 @@ const views = {
       </div>
       <div class="card" style="overflow:auto">
         <h2>Мандатная комиссия</h2>
-        <table class="data">
-          <thead><tr><th>Организация</th>${whead}<th>Итого</th></tr></thead>
-          <tbody>${man.rows.map(r => `<tr><td>${esc(r.organization)}</td>${man.weights.map(w=>`<td>${r.cells[w]||""}</td>`).join("")}<td><b>${r.total}</b></td></tr>`).join("")}
-          <tr><th>Итого</th>${man.weights.map(w=>`<th>${man.col_totals[w]||0}</th>`).join("")}<th>${man.grand_total}</th></tr></tbody>
-        </table>
+        ${mandateHtml}
         <p style="color:#5c6570;margin:12px 0 0">${Object.entries(man.titles).map(([k,v])=>`${esc(k)}: ${v}`).join(" · ")}</p>
       </div>`;
     $$("input[data-org]").forEach(inp => inp.onchange = async () => {
