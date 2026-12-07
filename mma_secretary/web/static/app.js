@@ -1,7 +1,7 @@
 const $ = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => [...r.querySelectorAll(s)];
 
-const state = { view: "archives", boot: null, sort: "seq", catId: null, dirty: false, formBaseline: "" };
+const state = { view: "archives", boot: null, sort: "seq", catId: null, dirty: false, formBaseline: "", orgFilter: "" };
 
 const titles = {
   archives: ["Турниры", "Сохраните текущие данные, начните пустой турнир или откройте другую копию."],
@@ -48,8 +48,8 @@ function formSignature(root = $("#view")) {
     .filter((el) => {
       if (el.type === "file" || el.type === "hidden") return false;
       if (el.classList.contains("dd-native") || el.closest(".dd-menu")) return false;
-      if (el.id === "q" || el.id === "sort" || el.id === "cat-sel" || el.id === "save-name") return false;
-      if (el.closest(".search-box")) return false;
+      if (el.id === "q" || el.id === "sort" || el.id === "cat-sel" || el.id === "save-name" || el.id === "org-filter") return false;
+      if (el.closest(".search-box") || el.closest(".club-filter")) return false;
       return true;
     })
     .map((el) => `${el.id}|${el.name}|${el.dataset.w || ""}|${el.dataset.dw || ""}|${el.dataset.st || ""}|${el.dataset.pp || ""}|${el.dataset.draw || ""}|${el.dataset.ring || ""}|${el.dataset.org || ""}|${el.dataset.mid || ""}=${el.value}`)
@@ -489,11 +489,12 @@ const views = {
     $("#view").innerHTML = `
       <div class="people-bar">
         <div class="people-tools">
-          <div class="stat"><b>${list.length}</b><span>в списке</span></div>
+          <div class="stat"><b id="people-n">${list.length}</b><span>в списке</span></div>
           <label class="search-box">
             <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3-3"/></svg>
             <input id="q" placeholder="Найти по фамилии или клубу">
           </label>
+          ${clubSelectHtml(list)}
           <select id="sort">
             <option value="seq">по номеру</option>
             <option value="team">команда → год → жребий</option>
@@ -518,8 +519,7 @@ const views = {
     $("#sort").value = state.sort;
     $("#sort").onchange = () => { state.sort = $("#sort").value; show("people"); };
     const tbody = $("#ptable tbody");
-    const draw = (items) => {
-      tbody.innerHTML = items.map(p => `<tr>
+    tbody.innerHTML = list.length ? list.map(p => `<tr data-org="${esc(clubKey(p))}" data-search="${esc(`${p.name} ${p.organization} ${p.coach}`.toLowerCase())}">
         <td>${p.seq??""}</td><td><input data-draw="${p.id}" value="${p.draw_number??""}" inputmode="numeric" style="width:72px;text-align:center"></td>
         <td><b>${esc(p.name)}</b></td><td>${p.gender==="жен"?"жен":"муж"}</td><td>${esc(p.organization)}</td>
         <td>${esc(p.rank)}</td><td>${p.birth_year??""}</td><td>${esc(p.coach)}</td>
@@ -529,13 +529,24 @@ const views = {
           <button class="btn sm sec" data-edit="${p.id}" type="button"><svg viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16v4z"/><path d="M13 7l4 4"/></svg> Изменить</button>
           <button class="btn sm danger" data-del="${p.id}" type="button"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M8 7l1 12h6l1-12"/></svg> Удалить</button>
         </td>
-      </tr>`).join("") || `<tr><td colspan="12">Список пуст. Добавьте человека или загрузите Excel.</td></tr>`;
-    };
-    draw(list);
-    $("#q").oninput = () => {
+      </tr>`).join("") : `<tr data-empty="1"><td colspan="12">Список пуст. Добавьте человека или загрузите Excel.</td></tr>`;
+    const applyPeopleFilter = () => {
+      state.orgFilter = $("#org-filter").value;
       const q = $("#q").value.toLowerCase();
-      draw(list.filter(p => `${p.name} ${p.organization} ${p.coach}`.toLowerCase().includes(q)));
+      let n = 0;
+      $$("#ptable tbody tr[data-org]").forEach(tr => {
+        const org = tr.dataset.org || "";
+        const orgOk = !state.orgFilter || (state.orgFilter === "__none__" ? !org : org === state.orgFilter);
+        const qOk = !q || (tr.dataset.search || "").includes(q);
+        const show = orgOk && qOk;
+        tr.hidden = !show;
+        if (show) n += 1;
+      });
+      $("#people-n").textContent = n;
     };
+    applyPeopleFilter();
+    $("#q").oninput = applyPeopleFilter;
+    $("#org-filter").onchange = applyPeopleFilter;
     tbody.onchange = async (e) => {
       if (!e.target.dataset.draw) return;
       try {
@@ -562,16 +573,16 @@ const views = {
 
   async weigh() {
     const list = await api("/api/participants?sort=alpha");
-    const left = list.filter(p => p.weight == null).length;
     $("#view").innerHTML = `
       <div class="toolbar">
-        <div class="stat"><b>${left}</b><span>ещё без фактического</span></div>
-        <div class="stat"><b>${list.length - left}</b><span>уже взвешены</span></div>
+        <div class="stat"><b id="weigh-left">0</b><span>ещё без фактического</span></div>
+        <div class="stat"><b id="weigh-done">0</b><span>уже взвешены</span></div>
+        ${clubSelectHtml(list)}
       </div>
       <div class="table-wrap">
         <table class="data">
           <thead><tr><th>ФИО</th><th>Организация</th><th>Год</th><th>Заявленный, кг</th><th>Фактический, кг</th><th>Статус</th><th></th></tr></thead>
-          <tbody>${list.map(p => `<tr>
+          <tbody>${list.map(p => `<tr data-org="${esc(clubKey(p))}" data-noweight="${p.weight == null ? "1" : ""}">
             <td><b>${esc(p.name)}</b></td><td>${esc(p.organization)}</td><td>${p.birth_year??""}</td>
             <td><input data-dw="${p.id}" value="${p.declared_weight ?? ""}" inputmode="decimal" style="width:110px"></td>
             <td><input data-w="${p.id}" value="${p.weight ?? ""}" inputmode="decimal" style="width:110px"></td>
@@ -583,6 +594,23 @@ const views = {
           </tr>`).join("")}</tbody>
         </table>
       </div>`;
+    const applyWeighFilter = () => {
+      state.orgFilter = $("#org-filter").value;
+      let left = 0, n = 0;
+      $$("#view tbody tr[data-org]").forEach(tr => {
+        const org = tr.dataset.org || "";
+        const show = !state.orgFilter || (state.orgFilter === "__none__" ? !org : org === state.orgFilter);
+        tr.hidden = !show;
+        if (show) {
+          n += 1;
+          if (tr.dataset.noweight === "1") left += 1;
+        }
+      });
+      $("#weigh-left").textContent = left;
+      $("#weigh-done").textContent = n - left;
+    };
+    applyWeighFilter();
+    $("#org-filter").onchange = applyWeighFilter;
     $("#view").onclick = async (e) => {
       const id = e.target.dataset.save || e.target.dataset.hist;
       if (e.target.dataset.save) {
@@ -831,6 +859,26 @@ async function savePoints() {
   state.boot.point_rules = await api("/api/points", { method:"PUT", body: rules });
   markClean();
   toast("Очки обновлены");
+}
+
+function clubKey(p) {
+  return String(p.organization || "").trim();
+}
+
+function clubSelectHtml(list) {
+  const orgs = [...new Set(list.map(clubKey).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
+  const hasEmpty = list.some(p => !clubKey(p));
+  const cur = state.orgFilter;
+  const still = cur === "" || (cur === "__none__" && hasEmpty) || orgs.includes(cur);
+  if (!still) state.orgFilter = "";
+  const sel = (v) => (state.orgFilter === v ? " selected" : "");
+  return `<label class="club-filter">Сортировка по клубам
+    <select id="org-filter">
+      <option value=""${sel("")}>Все клубы</option>
+      ${hasEmpty ? `<option value="__none__"${sel("__none__")}>Без клуба</option>` : ""}
+      ${orgs.map(o => `<option value="${esc(o)}"${sel(o)}>${esc(o)}</option>`).join("")}
+    </select>
+  </label>`;
 }
 
 function foldName(s) {

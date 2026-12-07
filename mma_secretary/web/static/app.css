@@ -157,9 +157,10 @@ h1 { margin: 0; font-size: 28px; color: var(--navy); }
 }
 .save-ind.dirty .save-badge { fill: var(--red); }
 
-.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 14px; }
 .toolbar input, .toolbar select, .toolbar .dd { width: auto; min-width: 160px; max-width: 280px; flex: 1 1 180px; }
 .toolbar .dd-wide { min-width: 280px; max-width: 520px; flex: 1 1 360px; }
+.toolbar .club-filter .dd { flex: 0 0 auto; width: 100%; min-width: 0; max-width: none; }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; flex: 0 0 auto; }
 .stat b { display: block; font-size: 20px; color: var(--navy); }
 .stat span { color: var(--muted); font-size: 12px; }
@@ -167,6 +168,13 @@ h1 { margin: 0; font-size: 28px; color: var(--navy); }
 .people-bar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .people-tools, .people-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .people-tools .dd { min-width: 200px; max-width: 300px; }
+.people-tools select { width: auto; min-width: 160px; max-width: 260px; }
+.club-filter {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: 12px; color: var(--muted); font-weight: 600;
+  width: 240px; flex: 0 0 240px;
+}
+.club-filter select, .club-filter .dd { width: 100%; min-width: 0; max-width: none; flex: none; }
 .people-actions { padding-top: 2px; }
 .search-box {
   display: flex; align-items: center; gap: 8px;
