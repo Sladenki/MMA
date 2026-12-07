@@ -1131,11 +1131,16 @@ async function manualDrawForm(d) {
       });
       inp.addEventListener("change", apply);
     });
-    $("#roster").onclick = (e) => {
+    $("#roster").onclick = async (e) => {
       const out = e.target.dataset.out;
       const add = e.target.closest("[data-add]");
       if (out != null) {
-        const [p] = chosen.splice(+out, 1);
+        const p = chosen[+out];
+        if (!p) return;
+        if (!await ask(`Убрать ${p.name} из этой сетки?`, {
+          title: "Убрать из сетки", ok: "Убрать", danger: true,
+        })) return;
+        chosen.splice(+out, 1);
         pool.push({
           id: p.id,
           name: p.name,
