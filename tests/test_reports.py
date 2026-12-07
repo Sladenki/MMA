@@ -59,3 +59,23 @@ def test_mandate_does_not_merge_same_weight_across_ages(tmp_path):
     assert man["sections"][0]["rows"][0]["cells"]["40"] == 1
     assert man["sections"][1]["rows"][0]["cells"]["40"] == 1
     db.close()
+
+
+def test_prize_block_fills_names_from_placements():
+    from mma_secretary.services.documents import _prize_block
+
+    html = _prize_block(
+        [
+            {"place": 1, "name": "Лебедев Вадим"},
+            {"place": 2, "name": "Карпов Ярослав"},
+            {"place": 3, "name": "Абрамов Глеб"},
+            {"place": 3, "name": "Романов Матвей"},
+        ]
+    )
+    assert "1." in html and "Лебедев Вадим" in html
+    assert "Карпов Ярослав" in html
+    assert "Абрамов Глеб" in html
+    assert "Романов Матвей" in html
+    empty = _prize_block([])
+    assert "prize-line" in empty
+    assert "Лебедев" not in empty

@@ -105,10 +105,11 @@ th { background: #eee; }
 .cert { text-align: center; padding: 40px 20px; border: 8px double #7a1d1d; min-height: 70vh; }
 .cert h1 { letter-spacing: .3em; font-size: 28px; color: #7a1d1d; }
 .bracket-foot { margin-top: 20px; margin-bottom: 12px; display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; }
-.prize-block { flex: 0 0 140px; font-size: 11px; }
+.prize-block { flex: 0 0 210px; font-size: 11px; }
 .prize-block h3 { font-size: 12px; margin: 0 0 6px; text-align: left; font-weight: 700; }
-.prize-row { margin-bottom: 8px; }
-.prize-line { display: block; border-bottom: 1px solid #111; height: 12px; width: 100%; }
+.prize-row { margin-bottom: 6px; display: flex; align-items: flex-end; gap: 4px; }
+.prize-place { flex: 0 0 1.2em; }
+.prize-line { flex: 1; border-bottom: 1px solid #111; min-height: 14px; line-height: 14px; }
 """
 
 
@@ -324,10 +325,27 @@ def scorecards(svc: TournamentService) -> str:
     return wrap("Судейские записки", "".join(cards) or "<p>Нет боёв</p>")
 
 
-def _prize_blanks() -> str:
-    """Пустые строки для рукописного ввода призёров: 1, 2 и два 3-х места."""
-    rows = "".join('<div class="prize-row"><span class="prize-line"></span></div>' for _ in range(4))
-    return f'<aside class="prize-block"><h3>Призёры</h3>{rows}</aside>'
+def _prize_block(placements: list[dict]) -> str:
+    """1, 2 и два 3-х места справа от сетки. Пустая строка, если места ещё нет."""
+    by_place: dict[int, list[str]] = {}
+    for r in placements:
+        place = int(r.get("place") or 0)
+        if place in {1, 2, 3}:
+            by_place.setdefault(place, []).append(r.get("name") or "")
+    slots = [1, 2, 3, 3]
+    thirds = list(by_place.get(3) or [])
+    rows = []
+    for place in slots:
+        if place == 3:
+            name = thirds.pop(0) if thirds else ""
+        else:
+            names = by_place.get(place) or []
+            name = names[0] if names else ""
+        rows.append(
+            f'<div class="prize-row"><span class="prize-place">{place}.</span>'
+            f'<span class="prize-line">{escape(name)}</span></div>'
+        )
+    return f'<aside class="prize-block"><h3>Призёры</h3>{"".join(rows)}</aside>'
 
 
 def brackets_html(svc: TournamentService) -> str:
@@ -343,7 +361,7 @@ def brackets_html(svc: TournamentService) -> str:
             f"<h2>{escape(cat['age_label'])} · {escape(cat.get('gender_label') or '')} · "
             f"{escape(cat['division_code'])} · до {escape(cat['weight_label'])} кг ({cat['n']})</h2>"
             f"{svg}"
-            f"<div class='bracket-foot'>{_sigs(t)}{_prize_blanks()}</div></section>"
+            f"<div class='bracket-foot'>{_sigs(t)}{_prize_block(detail.get('placements') or [])}</div></section>"
         )
     if parts:
         parts[0] = parts[0].replace(" page-break", "", 1)
