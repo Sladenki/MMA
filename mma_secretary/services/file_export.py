@@ -18,6 +18,7 @@ from mma_secretary.services.documents import _photo_file, render_print_document
 from mma_secretary.services.engine import TournamentService
 
 _SMALL_LOGO: tuple[str, int, int] | None = None
+_LOGO_SUPERSAMPLE = 3
 
 _SRC_RE = re.compile(
     r"""(src|href)=(["'])(/(?:photos|static)[^"']*|/favicon\.ico)\2""",
@@ -110,7 +111,7 @@ def _fit_wh(w: int, h: int, max_w: int, max_h: int) -> tuple[int, int]:
 
 
 def _small_logo() -> tuple[str, int, int]:
-    """Уменьшенный PNG с пропорциями: Word игнорирует CSS и раздувает полный логотип."""
+    """Логотип для Word: пиксели в 3× от размера на странице, иначе печать мылит."""
     global _SMALL_LOGO
     if _SMALL_LOGO is not None:
         return _SMALL_LOGO
@@ -121,14 +122,14 @@ def _small_logo() -> tuple[str, int, int]:
         raw = path.read_bytes()
         src_w, src_h = _png_wh(raw) or (max_w, max_h)
         w, h = _fit_wh(src_w, src_h, max_w, max_h)
-        if path.stat().st_size <= 80_000:
-            mime = mimetypes.guess_type(path.name)[0] or "image/png"
-            uri = f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
-            _SMALL_LOGO = (uri, w, h)
-            return _SMALL_LOGO
-        png = _raster_png(path, w, h)
+        png = _raster_png(path, w * _LOGO_SUPERSAMPLE, h * _LOGO_SUPERSAMPLE)
         if png:
             uri = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+            _SMALL_LOGO = (uri, w, h)
+            return _SMALL_LOGO
+        if path.stat().st_size <= 400_000:
+            mime = mimetypes.guess_type(path.name)[0] or "image/png"
+            uri = f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
             _SMALL_LOGO = (uri, w, h)
             return _SMALL_LOGO
     if icon.is_file():

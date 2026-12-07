@@ -67,7 +67,8 @@ def test_every_print_kind_builds_word(tmp_path):
         if kind in {"brackets", "report"}:
             assert "bracket-outer" in text or "bracket-slot" in text
             assert "Иванов Иван" in text
-            assert 'width="160"' in text or "bracket-slot" in text
+            assert "rowspan=" in text
+            assert 'width="170"' in text or "bracket-slot" in text
     db.close()
 
 

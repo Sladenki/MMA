@@ -464,12 +464,14 @@ def _prize_block(placements: list[dict]) -> str:
         )
         if word_mode():
             rows[-1] = (
-                f'<tr><td>{place}.</td>'
-                f'<td style="border-bottom:1px solid #111">{escape(name)}</td></tr>'
+                f'<tr><td width="20" align="left">{place}.</td>'
+                f'<td width="210" align="left" height="18" '
+                f'style="border-bottom:1px solid #111">{escape(name)}</td></tr>'
             )
     if word_mode():
         return (
-            f'<table class="prize-tbl" border="0" cellspacing="4" cellpadding="2">'
+            f'<table class="prize-tbl" border="0" cellspacing="4" cellpadding="2" '
+            f'width="240" align="right">'
             f'<tr><td colspan="2"><b>Призёры</b></td></tr>{"".join(rows)}</table>'
         )
     return f'<aside class="prize-block"><h3>Призёры</h3>{"".join(rows)}</aside>'
@@ -485,9 +487,11 @@ def brackets_html(svc: TournamentService) -> str:
         tree = bracket_svg(detail)
         prize = _prize_block(detail.get("placements") or [])
         foot = (
-            f"<table class='bracket-foot-tbl' border='0' cellspacing='0' cellpadding='0'><tr>"
-            f"<td valign='bottom'>{_sigs(t)}</td>"
-            f"<td valign='bottom'>{prize}</td></tr></table>"
+            f"<table class='bracket-foot-tbl' border='0' cellspacing='0' cellpadding='0' "
+            f"width='100%'><tr>"
+            f"<td valign='bottom' align='left' width='55%'>{_sigs(t)}</td>"
+            f"<td valign='bottom' align='right' width='45%'>{prize}</td>"
+            f"</tr></table>"
             if word_mode()
             else f"<div class='bracket-foot'>{_sigs(t)}{prize}</div>"
         )
@@ -593,6 +597,41 @@ def _label(entries: dict, eid) -> str:
     return f"{e.get('control_number', '')}. {e.get('name', '')}"
 
 
+def _elim_word_table(columns: list[tuple[str, list[str]]]) -> str:
+    """Сетка для Word: победитель стоит напротив пары (rowspan), как в печатной SVG."""
+    first_n = len(columns[0][1]) or 4
+    col_w = 170
+    heads = "".join(
+        f'<td width="{col_w}" align="center" style="border:0;padding:0 0 4px">'
+        f"<b>{escape(title)}</b></td>"
+        for title, _ in columns
+    )
+    body_rows = []
+    for r in range(first_n):
+        cells = []
+        for c, (_, slots) in enumerate(columns):
+            span = 2**c
+            if r % span:
+                continue
+            idx = r // span
+            name = slots[idx] if idx < len(slots) else "—"
+            span_attr = f' rowspan="{span}"' if span > 1 else ""
+            cells.append(
+                f'<td{span_attr} valign="middle" align="center" width="{col_w}" '
+                f'style="border:0;padding:3px 6px">'
+                f'<table class="bracket-slot" width="100%" border="0" cellspacing="0" cellpadding="4">'
+                f'<tr><td nowrap height="22" valign="middle" '
+                f'style="border:1px solid #333;white-space:nowrap">{escape(name)}</td></tr>'
+                f"</table></td>"
+            )
+        body_rows.append(f"<tr>{''.join(cells)}</tr>")
+    total = col_w * len(columns)
+    return (
+        f'<table class="bracket-outer" border="0" cellspacing="0" cellpadding="0" '
+        f'width="{total}"><tr>{heads}</tr>{"".join(body_rows)}</table>'
+    )
+
+
 def _elim_svg(detail: dict, entries: dict) -> str:
     order = ["1/32", "1/16", "1/8", "1/4", "1/2", "финал"]
     by_round: dict[str, list] = {}
@@ -612,24 +651,7 @@ def _elim_svg(detail: dict, entries: dict) -> str:
     for matches in rounds:
         columns.append((str(len(matches)), [_label(entries, b.get("winner_entry_id")) for b in matches]))
     if word_mode():
-        col_w = 160
-        cells = []
-        for title, slots in columns:
-            rows = "".join(
-                f'<tr><td nowrap style="white-space:nowrap">{escape(name)}</td></tr>'
-                for name in slots
-            )
-            cells.append(
-                f'<td valign="top" width="{col_w}" style="padding:0 6px;width:{col_w}px">'
-                f'<p align="center" style="margin:0 0 6px"><b>{escape(title)}</b></p>'
-                f'<table class="bracket-slot" width="{col_w - 10}" border="1" '
-                f'cellspacing="0" cellpadding="3">{rows}</table></td>'
-            )
-        total = col_w * len(columns)
-        return (
-            f'<table class="bracket-outer" border="0" cellspacing="0" cellpadding="0" '
-            f'width="{total}"><tr>{"".join(cells)}</tr></table>'
-        )
+        return _elim_word_table(columns)
     col_w, slot_h = 200, 36
     first_n = len(columns[0][1]) or 4
     height = 50 + first_n * slot_h
