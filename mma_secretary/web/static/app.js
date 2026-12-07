@@ -792,8 +792,8 @@ const views = {
         <select id="cat-sel" style="max-width:420px">${cats.map(c =>
           `<option value="${c.id}" ${c.id===state.catId?"selected":""}>до ${esc(c.weight_label)} кг · ${esc(c.age_label)} · ${esc(c.gender_label || "")} · ${esc(c.division_code)} · ${c.n} чел. · ${esc(c.bracket_title || kindRu(c.bracket_kind))}</option>`
         ).join("")}</select>
-        <button class="btn sec" id="br-redraw" type="button">Новый жребий</button>
         <button class="btn sec" id="br-manual" type="button">Кто в сетке</button>
+        <button class="btn sec" id="br-redraw" type="button">Новый жребий</button>
       </div>
       <div class="card">
         <h2>${esc(d.category.age_label)} · ${esc(d.category.gender_label || "")} · дивизион ${esc(d.category.division_code)} · до ${esc(d.category.weight_label)} кг · ${esc(title)}</h2>
