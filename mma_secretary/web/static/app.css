@@ -166,7 +166,7 @@ h1 { margin: 0; font-size: 28px; color: var(--navy); }
 .stat span { color: var(--muted); font-size: 12px; }
 
 .people-bar { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
-.people-tools, .people-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.people-tools, .people-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 .people-tools .dd { min-width: 200px; max-width: 300px; }
 .people-tools select { width: auto; min-width: 160px; max-width: 260px; }
 .club-filter {
@@ -219,6 +219,7 @@ table.data tr.is-current td .badge { margin-left: 8px; vertical-align: middle; }
 .card h2 { margin: 0 0 12px; font-size: 17px; color: var(--navy); }
 .card h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
 .card + .card { margin-top: 14px; }
+.grid > .card { margin-top: 0; }
 
 .grid { display: grid; gap: 14px; }
 .grid.two { grid-template-columns: 1fr 1fr; }

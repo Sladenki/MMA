@@ -805,7 +805,7 @@ const views = {
     ];
     $("#view").innerHTML = `
       <div class="docs">${items.map(([h,t,s]) => `<a href="${h}" target="_blank">${esc(t)}<small>${esc(s)}</small></a>`).join("")}</div>
-      <p style="margin-top:16px;color:#5c6570">Резервная копия всего турнира — кнопка «Сохранить копию» слева внизу.</p>`;
+      <p style="margin-top:16px;color:#5c6570">Резервная копия всего турнира - кнопка «Сохранить копию» слева внизу.</p>`;
   },
 };
 
