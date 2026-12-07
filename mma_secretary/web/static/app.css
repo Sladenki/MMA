@@ -26,7 +26,7 @@ body {
 }
 
 .rail {
-  width: 280px;
+  width: 240px;
   flex-shrink: 0;
   background: var(--navy);
   color: #f4f7fb;
