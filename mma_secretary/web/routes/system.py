@@ -5,6 +5,7 @@ import json
 from fastapi import APIRouter, File, UploadFile
 from fastapi.responses import Response
 
+from mma_secretary.services.file_export import content_disposition, export_document
 from mma_secretary.services.import_export import export_participants_xlsx, export_report_xlsx
 from mma_secretary.web.deps import archives, svc
 from mma_secretary.web.errors import bad_request
@@ -85,4 +86,20 @@ def x_rep():
         export_report_xlsx(svc),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": "attachment; filename=report.xlsx"},
+    )
+
+
+@router.get("/api/export/docs/{kind}/{fmt}")
+def export_print_doc(kind: str, fmt: str):
+    try:
+        body, filename, media = export_document(svc, kind, fmt)
+    except ValueError as e:
+        bad_request(e)
+    return Response(
+        body,
+        media_type=media,
+        headers={
+            "Content-Disposition": content_disposition(filename),
+            "Cache-Control": "no-store",
+        },
     )

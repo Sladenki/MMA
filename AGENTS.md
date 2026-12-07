@@ -102,7 +102,7 @@ tools/make_icon.py
 | brackets | сетка категории |
 | bouts | список боёв, ринг/порядок |
 | results | места, команды, мандат |
-| docs | ссылки на печать и Excel |
+| docs | ссылки на печать; Word/PDF с иконки «Скачать»; Excel |
 
 Глобально: Отменить (`POST /api/undo`), резервная копия JSON, импорт JSON, инструкция `.docx`.
 
@@ -114,7 +114,7 @@ tools/make_icon.py
 - **People:** participants CRUD, `POST …/weigh`, `…/weights`, `POST /api/participants/import`, `POST /api/demo`
 - **Competition:** `POST /api/classify`, categories, redraw, order, bouts result/clear/schedule
 - **Reports:** placements, teams (+rep), mandate, medalists
-- **System:** undo, export/import JSON, saves CRUD, `POST /api/tournament/new`, xlsx exports
+- **System:** undo, export/import JSON, saves CRUD, `POST /api/tournament/new`, xlsx exports, `GET /api/export/docs/{kind}/{doc|pdf}`
 - **Print:** `/print/weigh-in|mandate|pairs|corners|brackets|personal|scorecards|teams|medals|certificates|report`
 
 Ошибки домена → `web/errors.py` (ValueError и т.п. в HTTP).

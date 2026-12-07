@@ -382,12 +382,26 @@ table.data tbody tr:hover td { background: #f4f8fc; }
 .pick { display: grid; gap: 10px; margin: 8px 0 16px; }
 .docs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 @media (max-width: 1100px) { .docs { grid-template-columns: 1fr 1fr; } }
-.docs a {
-  display: block; padding: 16px; border: 1px solid var(--line); border-radius: 10px;
-  color: inherit; text-decoration: none; background: #fff;
+.doc-card {
+  display: flex; align-items: stretch; gap: 0;
+  border: 1px solid var(--line); border-radius: 10px; background: #fff;
 }
-.docs a:hover { border-color: var(--blue); }
+.doc-card:hover { border-color: var(--blue); }
+.doc-card > a {
+  display: block; flex: 1; min-width: 0; padding: 16px 8px 16px 16px;
+  color: inherit; text-decoration: none;
+}
 .docs small { display: block; color: var(--muted); margin-top: 4px; }
+.doc-dl { flex: 0 0 auto; padding: 10px 10px 10px 0; align-self: flex-start; }
+.doc-dl .dd-btn {
+  width: 40px; height: 40px; padding: 0; justify-content: center;
+  border-radius: 8px; min-width: 40px;
+}
+.doc-dl .dd-btn svg {
+  width: 18px; height: 18px; stroke: var(--navy); fill: none; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.doc-dl.open .dd-btn { border-color: var(--blue); }
 
 .modal { position: fixed; inset: 0; background: rgba(12,22,36,.45); display: grid; place-items: center; z-index: 20; padding: 16px; }
 .modal.hidden { display: none; }

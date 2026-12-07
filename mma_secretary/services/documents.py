@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import mimetypes
+from contextvars import ContextVar
 from html import escape
 from pathlib import Path
 
@@ -13,6 +14,25 @@ from mma_secretary.services.engine import TournamentService
 PHOTOS = photos_dir()
 _APP_IMAGES = {"icon.png", "favicon.ico"}
 _PHOTO_DATA = None
+_for_word: ContextVar[bool] = ContextVar("for_word", default=False)
+_word_logo: ContextVar[str] = ContextVar("word_logo", default="")
+_word_logo_wh: ContextVar[tuple[int, int]] = ContextVar("word_logo_wh", default=(0, 0))
+
+
+def word_mode() -> bool:
+    return _for_word.get()
+
+
+def _tbl() -> str:
+    if word_mode():
+        return '<table class="data-tbl" width="100%" border="1" cellspacing="0" cellpadding="3">'
+    return "<table>"
+
+
+def _page_break() -> str:
+    if word_mode():
+        return '<br clear="all" style="page-break-before:always">'
+    return "<div class='page-break'></div>"
 
 
 def _photo_file() -> Path | None:
@@ -63,17 +83,52 @@ def _photo_src() -> str:
     return _PHOTO_DATA
 
 
-def _header(t: dict) -> str:
+def _logo_tag(*, style: str = "") -> str:
+    if word_mode():
+        src = _word_logo.get()
+        w, h = _word_logo_wh.get()
+        if not src or not w or not h:
+            return ""
+        extra = f";{style}" if style else ""
+        return (
+            f'<img src="{escape(src)}" width="{w}" height="{h}" '
+            f'style="width:{w}px;height:{h}px;border:0{extra}" alt="">'
+        )
     src = _photo_src()
-    photo = f'<img class="doc-logo" src="{escape(src)}" alt="">' if src else ""
+    if not src:
+        return ""
+    extra = f' style="{style}"' if style else ""
+    return f'<img class="doc-logo" src="{escape(src)}" alt=""{extra}>'
+
+
+def _header(t: dict) -> str:
+    name = escape(t.get("name") or "Турнир")
+    kind = escape(t.get("kind") or "")
+    meta = f'{escape(str(t.get("date") or ""))} · {escape(t.get("city") or "")}'
+    if word_mode():
+        w, h = _word_logo_wh.get()
+        photo = _logo_tag()
+        return f"""
+        <table class="doc-head-tbl" align="center" border="0" cellpadding="4" cellspacing="0">
+          <tr>
+            <td valign="middle" width="{max(w + 8, 1)}">{photo}</td>
+            <td valign="middle" align="center">
+              <p class="doc-title">{name}</p>
+              <p class="doc-sub">{kind}</p>
+              <p class="doc-meta">{meta}</p>
+            </td>
+          </tr>
+        </table>
+        """
+    photo = _logo_tag()
     return f"""
     <header class="doc-head">
       <div class="doc-head-row">
         {photo}
         <div class="doc-head-text">
-          <div class="doc-title">{escape(t.get("name") or "Турнир")}</div>
-          <div class="doc-sub">{escape(t.get("kind") or "")}</div>
-          <div class="doc-meta">{escape(str(t.get("date") or ""))} · {escape(t.get("city") or "")}</div>
+          <div class="doc-title">{name}</div>
+          <div class="doc-sub">{kind}</div>
+          <div class="doc-meta">{meta}</div>
         </div>
       </div>
     </header>
@@ -126,8 +181,51 @@ svg.bracket {
 .prize-line { flex: 1; border-bottom: 1px solid #111; min-height: 14px; line-height: 14px; }
 """
 
+WORD_CSS = """
+body { font-family: "Times New Roman", Times, serif; font-size: 12pt; color: #111; }
+h2 { font-size: 14pt; text-align: center; margin: 16px 0 8px; }
+table { border-collapse: collapse; }
+table.data-tbl th, table.data-tbl td { border: 1px solid #222; padding: 3px 5px; font-size: 10pt; }
+table.data-tbl th { background: #eee; }
+.doc-title { font-size: 16pt; font-weight: 700; text-transform: uppercase; margin: 0; }
+.doc-sub, .doc-meta { margin: 4px 0 0; font-size: 11pt; }
+table.bracket-slot td { border: 1px solid #333; padding: 3px 5px; font-size: 10pt; }
+.blue { color: #123a8a; }
+.red { color: #9b1c1c; }
+.cert { text-align: center; padding: 24px 16px; border: 6px double #7a1d1d; }
+.cert h1 { letter-spacing: .2em; font-size: 22pt; color: #7a1d1d; }
+"""
+
 
 def wrap(title: str, body: str, landscape: bool = False) -> str:
+    if word_mode():
+        page = (
+            "@page { size: A4 landscape; margin: 1.2cm; }"
+            if landscape
+            else "@page { size: A4 portrait; margin: 1.5cm; }"
+        )
+        return f"""<!DOCTYPE html>
+<html lang="ru" xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<title>{escape(title)}</title>
+<!--[if gte mso 9]>
+<xml>
+<o:OfficeDocumentSettings><o:AllowPNG/></o:OfficeDocumentSettings>
+</xml>
+<xml>
+<w:WordDocument>
+<w:View>Print</w:View>
+<w:Zoom>100</w:Zoom>
+<w:DoNotOptimizeForBrowser/>
+</w:WordDocument>
+</xml>
+<![endif]-->
+<style>{WORD_CSS}{page}</style>
+</head>
+<body>{body}</body></html>"""
     orient = "landscape" if landscape else ""
     page = (
         "@page { size: A4 landscape; margin: 10mm; }"
@@ -154,7 +252,7 @@ def protocol_weigh_in(svc: TournamentService) -> str:
     )
     body = _header(t) + f"""
     <h2>Протокол взвешивания и жеребьёвки</h2>
-    <table>
+    {_tbl()}
       <tr><th>№</th><th>Жребий</th><th>Контр.</th><th>Фамилия, имя</th>
       <th>Город, организация</th><th>Разряд</th><th>Год</th><th>Тренер</th>
       <th>Заявл.</th><th>Факт.</th></tr>
@@ -182,7 +280,7 @@ def protocol_mandate(svc: TournamentService) -> str:
         title = f" · {escape(sec['age_label'])}" if sec.get("age_label") else ""
         blocks.append(f"""
         <h2>Протокол мандатной комиссии{title}</h2>
-        <table>
+        {_tbl()}
           <tr><th>Организация</th>{head}<th>Итого</th><th>Представитель</th></tr>
           {rows}
           <tr><th>Итого</th>{totals}<th>{sec['total']}</th><th></th></tr>
@@ -193,7 +291,7 @@ def protocol_mandate(svc: TournamentService) -> str:
     titles = "".join(f"<tr><td>{escape(k)}</td><td>{v}</td></tr>" for k, v in man["titles"].items())
     body = _header(t) + "".join(blocks) + f"""
     <h2>Участники по званиям</h2>
-    <table><tr><th>Звание / разряд</th><th>Число</th></tr>{titles}</table>
+    {_tbl()}<tr><th>Звание / разряд</th><th>Число</th></tr>{titles}</table>
     {_sigs(t)}
     """
     return wrap("Мандатная комиссия", body)
@@ -216,7 +314,7 @@ def pair_list(svc: TournamentService) -> str:
         )
     body = _header(t) + f"""
     <h2>Список пар</h2>
-    <table><tr><th>№ боя</th><th>Синий угол</th><th>Красный угол</th><th>Категория</th><th>Тур</th></tr>{rows}</table>
+    {_tbl()}<tr><th>№ боя</th><th>Синий угол</th><th>Красный угол</th><th>Категория</th><th>Тур</th></tr>{rows}</table>
     """
     return wrap("Список пар", body)
 
@@ -236,7 +334,7 @@ def corner_list(svc: TournamentService) -> str:
         )
     body = _header(t) + f"""
     <h2>Список боёв по углам</h2>
-    <table><tr><th>№</th><th>Синий угол</th><th>Красный угол</th><th>Вес</th><th>Тур</th><th>Ринг</th></tr>{rows}</table>
+    {_tbl()}<tr><th>№</th><th>Синий угол</th><th>Красный угол</th><th>Вес</th><th>Тур</th><th>Ринг</th></tr>{rows}</table>
     """
     return wrap("Бои по углам", body)
 
@@ -252,7 +350,7 @@ def personal_results(svc: TournamentService) -> str:
     )
     body = _header(t) + f"""
     <h2>Протокол результатов личного первенства</h2>
-    <table><tr><th>Категория</th><th>Место</th><th>Участник</th><th>Год</th><th>Разряд</th><th>Организация</th><th>Тренер</th><th>Очки</th></tr>
+    {_tbl()}<tr><th>Категория</th><th>Место</th><th>Участник</th><th>Год</th><th>Разряд</th><th>Организация</th><th>Тренер</th><th>Очки</th></tr>
     {rows}</table>{_sigs(t)}
     """
     return wrap("Личное первенство", body)
@@ -267,7 +365,7 @@ def team_protocol(svc: TournamentService) -> str:
     )
     body = _header(t) + f"""
     <h2>Командный протокол</h2>
-    <table><tr><th>Место</th><th>Организация</th><th>Очки</th><th>Представитель</th></tr>{rows}</table>
+    {_tbl()}<tr><th>Место</th><th>Организация</th><th>Очки</th><th>Представитель</th></tr>{rows}</table>
     {_sigs(t)}
     """
     return wrap("Командный протокол", body)
@@ -283,7 +381,7 @@ def medalists_html(svc: TournamentService) -> str:
     )
     body = _header(t) + f"""
     <h2>Призёры</h2>
-    <table><tr><th>Категория</th><th>Место</th><th>ФИО</th><th>Организация</th><th>Тренер</th></tr>{rows}</table>
+    {_tbl()}<tr><th>Категория</th><th>Место</th><th>ФИО</th><th>Организация</th><th>Тренер</th></tr>{rows}</table>
     """
     return wrap("Призёры", body)
 
@@ -295,7 +393,7 @@ def certificates(svc: TournamentService) -> str:
     for r in svc.medalists():
         pages.append(f"""
         <section class="cert page-break">
-          {f'<img class="doc-logo" src="{escape(_photo_src())}" alt="" style="margin-bottom:12px">' if _photo_src() else ""}
+          {_logo_tag(style="margin-bottom:12px")}
           <div class="doc-sub">{escape(t.get("name") or "")}</div>
           <h1>ГРАМОТА</h1>
           <p>награждается</p>
@@ -322,12 +420,12 @@ def scorecards(svc: TournamentService) -> str:
         <section class="page-break">
           {_header(t)}
           <h2>Судейская записка · бой № {b["bout_no"] or "—"}</h2>
-          <table>
+          {_tbl()}
             <tr><th>Категория</th><td>{escape(str(b.get("weight_label") or ""))}</td>
                 <th>Тур</th><td>{escape(round_ru(b["round_code"]))}</td><th>Ринг</th><td>{b.get("ring") or ""}</td></tr>
           </table>
           <br>
-          <table>
+          {_tbl()}
             <tr><th style="width:50%" class="blue">Синий угол</th><th class="red">Красный угол</th></tr>
             <tr>
               <td class="blue">{escape(b["blue"]["name"])}<br>{escape(b["blue"]["organization"])}</td>
@@ -364,6 +462,16 @@ def _prize_block(placements: list[dict]) -> str:
             f'<div class="prize-row"><span class="prize-place">{place}.</span>'
             f'<span class="prize-line">{escape(name)}</span></div>'
         )
+        if word_mode():
+            rows[-1] = (
+                f'<tr><td>{place}.</td>'
+                f'<td style="border-bottom:1px solid #111">{escape(name)}</td></tr>'
+            )
+    if word_mode():
+        return (
+            f'<table class="prize-tbl" border="0" cellspacing="4" cellpadding="2">'
+            f'<tr><td colspan="2"><b>Призёры</b></td></tr>{"".join(rows)}</table>'
+        )
     return f'<aside class="prize-block"><h3>Призёры</h3>{"".join(rows)}</aside>'
 
 
@@ -374,15 +482,26 @@ def brackets_html(svc: TournamentService) -> str:
         if cat["n"] == 0:
             continue
         detail = svc.category_detail(cat["id"])
-        svg = bracket_svg(detail)
-        parts.append(
-            f"<section class='page-break'>{_header(t)}"
+        tree = bracket_svg(detail)
+        prize = _prize_block(detail.get("placements") or [])
+        foot = (
+            f"<table class='bracket-foot-tbl' border='0' cellspacing='0' cellpadding='0'><tr>"
+            f"<td valign='bottom'>{_sigs(t)}</td>"
+            f"<td valign='bottom'>{prize}</td></tr></table>"
+            if word_mode()
+            else f"<div class='bracket-foot'>{_sigs(t)}{prize}</div>"
+        )
+        block = (
+            f"{_header(t)}"
             f"<h2>{escape(cat['age_label'])} · {escape(cat.get('gender_label') or '')} · "
             f"{escape(cat['division_code'])} · до {escape(cat['weight_label'])} кг ({cat['n']})</h2>"
-            f"{svg}"
-            f"<div class='bracket-foot'>{_sigs(t)}{_prize_block(detail.get('placements') or [])}</div></section>"
+            f"{tree}{foot}"
         )
-    if parts:
+        if word_mode():
+            parts.append((_page_break() if parts else "") + block)
+        else:
+            parts.append(f"<section class='page-break'>{block}</section>")
+    if parts and not word_mode():
         parts[0] = parts[0].replace(" page-break", "", 1)
     return wrap("Сетки", "".join(parts) or "<p>Сеток ещё нет</p>", landscape=True)
 
@@ -402,24 +521,34 @@ def full_report(svc: TournamentService) -> str:
         end = html.rfind("</body>")
         chunk = html[start:end]
         if i:
-            chunk = f"<div class='page-break'></div>{chunk}"
+            chunk = f"{_page_break()}{chunk}"
         bodies.append(chunk)
     t = svc.get_tournament()
     return wrap("Итоговый отчёт", "".join(bodies), landscape=False)
 
 
 def _sigs(t: dict) -> str:
+    judge = escape(t.get("chief_referee") or "")
+    secretary = escape(t.get("chief_secretary") or "")
+    if word_mode():
+        line = 'style="border-bottom:1px solid #111;width:110px"'
+        return f"""
+        <table class="sig-tbl" border="0" cellspacing="6" cellpadding="2">
+          <tr><td>Главный судья</td><td {line}>&nbsp;</td><td>{judge}</td></tr>
+          <tr><td>Главный секретарь</td><td {line}>&nbsp;</td><td>{secretary}</td></tr>
+        </table>
+        """
     return f"""
     <div class="sig">
       <div class="sig-row">
         <span class="sig-role">Главный судья</span>
         <span class="sig-line"></span>
-        <span class="sig-name">{escape(t.get("chief_referee") or "")}</span>
+        <span class="sig-name">{judge}</span>
       </div>
       <div class="sig-row">
         <span class="sig-role">Главный секретарь</span>
         <span class="sig-line"></span>
-        <span class="sig-name">{escape(t.get("chief_secretary") or "")}</span>
+        <span class="sig-name">{secretary}</span>
       </div>
     </div>
     """
@@ -434,6 +563,7 @@ def bracket_svg(detail: dict) -> str:
 
 def _rr_svg(detail: dict, entries: dict) -> str:
     """Старые сохранения с круговой сеткой. Новые категории так больше не строятся."""
+    rows_txt = []
     y = 40
     lines = []
     for b in detail["bouts"]:
@@ -441,13 +571,14 @@ def _rr_svg(detail: dict, entries: dict) -> str:
             continue
         blue = _label(entries, b.get("blue_entry_id"))
         red = _label(entries, b.get("red_entry_id"))
-        w = ""
-        if b.get("winner_entry_id"):
-            w = f" → {escape(_label(entries, b['winner_entry_id']))}"
-        lines.append(
-            f"<text x='20' y='{y}' font-size='14'>Бой {b.get('bout_no') or ''}: {escape(blue)} — {escape(red)}{w}</text>"
-        )
+        w = f" → {_label(entries, b['winner_entry_id'])}" if b.get("winner_entry_id") else ""
+        text = f"Бой {b.get('bout_no') or ''}: {blue} — {red}{w}"
+        rows_txt.append(text)
+        lines.append(f"<text x='20' y='{y}' font-size='14'>{escape(text)}</text>")
         y += 28
+    if word_mode():
+        rows = "".join(f"<tr><td>{escape(t)}</td></tr>" for t in rows_txt)
+        return f'<table class="bracket-slot" width="480" border="1" cellspacing="0" cellpadding="3">{rows}</table>'
     h = y + 20
     return (
         f"<svg class='bracket' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 {h}' "
@@ -480,6 +611,25 @@ def _elim_svg(detail: dict, entries: dict) -> str:
     columns.append((str(len(start_slots)), start_slots))
     for matches in rounds:
         columns.append((str(len(matches)), [_label(entries, b.get("winner_entry_id")) for b in matches]))
+    if word_mode():
+        col_w = 160
+        cells = []
+        for title, slots in columns:
+            rows = "".join(
+                f'<tr><td nowrap style="white-space:nowrap">{escape(name)}</td></tr>'
+                for name in slots
+            )
+            cells.append(
+                f'<td valign="top" width="{col_w}" style="padding:0 6px;width:{col_w}px">'
+                f'<p align="center" style="margin:0 0 6px"><b>{escape(title)}</b></p>'
+                f'<table class="bracket-slot" width="{col_w - 10}" border="1" '
+                f'cellspacing="0" cellpadding="3">{rows}</table></td>'
+            )
+        total = col_w * len(columns)
+        return (
+            f'<table class="bracket-outer" border="0" cellspacing="0" cellpadding="0" '
+            f'width="{total}"><tr>{"".join(cells)}</tr></table>'
+        )
     col_w, slot_h = 200, 36
     first_n = len(columns[0][1]) or 4
     height = 50 + first_n * slot_h
@@ -499,3 +649,43 @@ def _elim_svg(detail: dict, entries: dict) -> str:
             parts.append(f"<text x='{x+6}' y='{y+19}' font-size='12'>{escape(name)}</text>")
     parts.append("</svg>")
     return "".join(parts)
+
+
+def document_kinds() -> dict[str, tuple[str, object]]:
+    """slug → (название файла, функция HTML)."""
+    return {
+        "weigh-in": ("Протокол взвешивания", protocol_weigh_in),
+        "mandate": ("Мандатная комиссия", protocol_mandate),
+        "pairs": ("Список пар", pair_list),
+        "corners": ("Бои по углам", corner_list),
+        "brackets": ("Сетки", brackets_html),
+        "personal": ("Личное первенство", personal_results),
+        "scorecards": ("Судейские записки", scorecards),
+        "teams": ("Командный протокол", team_protocol),
+        "medals": ("Призёры", medalists_html),
+        "certificates": ("Грамоты", certificates),
+        "report": ("Итоговый отчёт", full_report),
+    }
+
+
+def render_print_document(
+    svc: TournamentService,
+    kind: str,
+    *,
+    for_word: bool = False,
+    word_logo: str = "",
+    word_logo_size: tuple[int, int] = (0, 0),
+) -> tuple[str, str]:
+    spec = document_kinds().get(kind)
+    if not spec:
+        raise ValueError("Нет такого документа")
+    title, fn = spec
+    t1 = _for_word.set(for_word)
+    t2 = _word_logo.set(word_logo)
+    t3 = _word_logo_wh.set(word_logo_size)
+    try:
+        return title, fn(svc)
+    finally:
+        _for_word.reset(t1)
+        _word_logo.reset(t2)
+        _word_logo_wh.reset(t3)

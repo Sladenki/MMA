@@ -12,7 +12,7 @@ const titles = {
   brackets: ["Сетки", "Выберите категорию и нажмите на пару, чтобы записать победителя. Он сам пойдёт дальше."],
   bouts: ["Бои", "Все пары турнира по порядку. Здесь же можно поставить номер ринга."],
   results: ["Итоги", "Места, очки команд и мандатная комиссия считаются автоматически."],
-  docs: ["Документы", "Откройте форму и в браузере нажмите Ctrl+P - так получается PDF."],
+  docs: ["Документы", "Откройте форму для печати или скачайте Word / PDF с иконки справа."],
 };
 
 const KIND_RU = {
@@ -114,6 +114,42 @@ async function api(path, opts={}) {
   return res;
 }
 
+async function downloadPrintDoc(kind, fmt) {
+  toast("Готовим файл…");
+  try {
+    const res = await fetch(`/api/export/docs/${kind}/${fmt}`);
+    if (!res.ok) {
+      let msg = res.statusText;
+      try {
+        const j = await res.json();
+        msg = j.detail || msg;
+      } catch {}
+      throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get("content-disposition") || "";
+    const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+    const plain = /filename="?([^";]+)"?/i.exec(cd);
+    let name = "document." + fmt;
+    if (star) {
+      try { name = decodeURIComponent(star[1]); } catch { name = star[1]; }
+    } else if (plain) {
+      name = plain[1];
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast("Скачано");
+  } catch (err) {
+    toast(err.message, "err");
+  }
+}
+
 function toast(msg, kind="ok") {
   const n = document.createElement("div");
   n.textContent = msg;
@@ -148,7 +184,10 @@ function placeDdMenu(wrap) {
   const btn = $(".dd-btn", wrap);
   const menu = $(".dd-menu", wrap);
   const r = btn.getBoundingClientRect();
-  const width = Math.max(r.width, wrap.classList.contains("dd-wide") ? 360 : r.width);
+    const width = Math.max(
+      r.width,
+      wrap.classList.contains("dd-wide") ? 360 : (wrap.classList.contains("doc-dl") ? 160 : r.width)
+    );
   menu.style.minWidth = r.width + "px";
   menu.style.width = Math.min(width, window.innerWidth - 24) + "px";
   menu.style.left = Math.min(r.left, window.innerWidth - width - 12) + "px";
@@ -790,22 +829,54 @@ const views = {
 
   async docs() {
     const items = [
-      ["/print/weigh-in", "Протокол взвешивания", "Список с весом и жребием"],
-      ["/print/mandate", "Мандатная комиссия", "Клубы по весовым категориям"],
-      ["/print/pairs", "Список пар", "Кто с кем в первом круге"],
-      ["/print/corners", "Бои по углам", "Синий и красный угол, ринг"],
-      ["/print/brackets", "Сетки", "Все категории"],
-      ["/print/personal", "Личное первенство", "Места и очки"],
-      ["/print/scorecards", "Судейские записки", "По одному листу на бой"],
-      ["/print/teams", "Командный протокол", "Сумма очков клубов"],
-      ["/print/medals", "Призёры", "1–3 места"],
-      ["/print/certificates", "Грамоты", "Печать пачкой"],
-      ["/print/report", "Итоговый отчёт", "Всё сразу"],
-      ["/api/export/report.xlsx", "Файл Excel", "Мандат, команды, места"],
+      { href: "/print/weigh-in", kind: "weigh-in", title: "Протокол взвешивания", sub: "Список с весом и жребием" },
+      { href: "/print/mandate", kind: "mandate", title: "Мандатная комиссия", sub: "Клубы по весовым категориям" },
+      { href: "/print/pairs", kind: "pairs", title: "Список пар", sub: "Кто с кем в первом круге" },
+      { href: "/print/corners", kind: "corners", title: "Бои по углам", sub: "Синий и красный угол, ринг" },
+      { href: "/print/brackets", kind: "brackets", title: "Сетки", sub: "Все категории" },
+      { href: "/print/personal", kind: "personal", title: "Личное первенство", sub: "Места и очки" },
+      { href: "/print/scorecards", kind: "scorecards", title: "Судейские записки", sub: "По одному листу на бой" },
+      { href: "/print/teams", kind: "teams", title: "Командный протокол", sub: "Сумма очков клубов" },
+      { href: "/print/medals", kind: "medals", title: "Призёры", sub: "1–3 места" },
+      { href: "/print/certificates", kind: "certificates", title: "Грамоты", sub: "Печать пачкой" },
+      { href: "/print/report", kind: "report", title: "Итоговый отчёт", sub: "Всё сразу" },
+      { href: "/api/export/report.xlsx", kind: "xlsx", title: "Файл Excel", sub: "Мандат, команды, места" },
     ];
+    const dlSvg = `<svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4"/><path d="M5 20h14"/></svg>`;
     $("#view").innerHTML = `
-      <div class="docs">${items.map(([h,t,s]) => `<a href="${h}" target="_blank">${esc(t)}<small>${esc(s)}</small></a>`).join("")}</div>
-      <p style="margin-top:16px;color:#5c6570">Резервная копия всего турнира - кнопка «Сохранить копию» слева внизу.</p>`;
+      <div class="docs">${items.map(it => `
+        <article class="doc-card">
+          <a href="${it.href}" ${it.kind === "xlsx" ? "" : 'target="_blank" rel="noopener"'}>${esc(it.title)}<small>${esc(it.sub)}</small></a>
+          <div class="dd doc-dl">
+            <button type="button" class="dd-btn doc-dl-btn" aria-label="Скачать" title="Скачать">${dlSvg}</button>
+            <div class="dd-menu" role="menu">
+              ${it.kind === "xlsx"
+                ? `<button type="button" class="dd-item" role="menuitem" data-xlsx="1">Excel</button>`
+                : `<button type="button" class="dd-item" role="menuitem" data-kind="${it.kind}" data-fmt="doc">Word</button>
+                   <button type="button" class="dd-item" role="menuitem" data-kind="${it.kind}" data-fmt="pdf">PDF</button>`}
+            </div>
+          </div>
+        </article>`).join("")}</div>
+      <p style="margin-top:16px;color:#5c6570">Резервная копия всего турнира — кнопка «Сохранить копию» слева внизу.</p>`;
+    $$(".doc-dl-btn").forEach(btn => {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrap = btn.closest(".dd");
+        const willOpen = !wrap.classList.contains("open");
+        closeAllDd();
+        if (willOpen) { wrap.classList.add("open"); placeDdMenu(wrap); }
+      };
+    });
+    $$(".doc-dl .dd-item").forEach(item => {
+      item.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAllDd();
+        if (item.dataset.xlsx) { location.href = "/api/export/report.xlsx"; return; }
+        downloadPrintDoc(item.dataset.kind, item.dataset.fmt);
+      };
+    });
   },
 };
 
